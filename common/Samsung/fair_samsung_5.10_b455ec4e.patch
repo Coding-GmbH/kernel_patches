@@ -1,0 +1,218 @@
+Only in b: fair_5.10_b455ec4e.patch
+diff '--color=auto' -ru a/kernel/sched/fair.c b/kernel/sched/fair.c
+--- a/kernel/sched/fair.c	2026-12-30 00:33:13.990723162 -0700
++++ b/kernel/sched/fair.c	2026-12-30 00:34:33.002926414 -0700
+@@ -88,7 +88,7 @@
+ unsigned int sysctl_sched_wakeup_granularity			= 1000000UL;
+ static unsigned int normalized_sysctl_sched_wakeup_granularity	= 1000000UL;
+ 
+-const_debug unsigned int sysctl_sched_migration_cost	= 500000UL;
++const_debug unsigned int sysctl_sched_migration_cost	= 0UL;
+ 
+ int sched_thermal_decay_shift;
+ static int __init setup_sched_thermal_decay_shift(char *str)
+@@ -256,7 +256,6 @@
+ 	return mul_u64_u32_shr(delta_exec, fact, shift);
+ }
+ 
+-
+ const struct sched_class fair_sched_class;
+ 
+ /**************************************************************
+@@ -2792,7 +2791,6 @@
+ 	if (!pages)
+ 		return;
+ 
+-
+ 	if (!mmap_read_trylock(mm))
+ 		return;
+ 	vma = find_vma(mm, start);
+@@ -4649,7 +4647,6 @@
+ }
+ EXPORT_SYMBOL_GPL(set_next_entity);
+ 
+-
+ static int
+ wakeup_preempt_entity(struct sched_entity *curr, struct sched_entity *se);
+ 
+@@ -4777,7 +4774,6 @@
+ 		check_preempt_tick(cfs_rq, curr);
+ }
+ 
+-
+ /**************************************************
+  * CFS bandwidth control machinery
+  */
+@@ -5090,7 +5086,6 @@
+ 		cfs_rq->h_nr_running += task_delta;
+ 		cfs_rq->idle_h_nr_running += idle_task_delta;
+ 
+-
+ 		/* end evaluation on encountering a throttled cfs_rq */
+ 		if (cfs_rq_throttled(cfs_rq))
+ 			goto unthrottle_throttle;
+@@ -8907,17 +8902,6 @@
+ 		break;
+ 	}
+ 
+-	/*
+-	 * Candidate sg has no more than one task per CPU and has higher
+-	 * per-CPU capacity. Migrating tasks to less capable CPUs may harm
+-	 * throughput. Maximize throughput, power/energy consequences are not
+-	 * considered.
+-	 */
+-	if ((env->sd->flags & SD_ASYM_CPUCAPACITY) &&
+-	    (sgs->group_type <= group_fully_busy) &&
+-	    (group_smaller_min_cpu_capacity(sds->local, sg)))
+-		return false;
+-
+ 	return true;
+ }
+ 
+@@ -8951,7 +8935,6 @@
+ }
+ #endif /* CONFIG_NUMA_BALANCING */
+ 
+-
+ struct sg_lb_stats;
+ 
+ /*
+@@ -9160,7 +9143,6 @@
+ 
+ 	} while (group = group->next, group != sd->groups);
+ 
+-
+ 	/* There is no idlest group to push tasks to */
+ 	if (!idlest)
+ 		return NULL;
+@@ -9293,7 +9275,6 @@
+ 		if (local_group)
+ 			goto next_group;
+ 
+-
+ 		if (update_sd_pick_busiest(env, sds, sg, sgs)) {
+ 			sds->busiest = sg;
+ 			sds->busiest_stat = *sgs;
+@@ -9310,7 +9291,6 @@
+ 	/* Tag domain that child domain prefers tasks go to siblings first */
+ 	sds->prefer_sibling = child && child->flags & SD_PREFER_SIBLING;
+ 
+-
+ 	if (env->sd->flags & SD_NUMA)
+ 		env->fbq_type = fbq_classify_group(&sds->busiest_stat);
+ 
+@@ -9819,24 +9799,10 @@
+ static inline bool
+ voluntary_active_balance(struct lb_env *env)
+ {
+-	struct sched_domain *sd = env->sd;
+ 
+ 	if (asym_active_balance(env))
+ 		return 1;
+ 
+-	/*
+-	 * The dst_cpu is idle and the src_cpu CPU has only 1 CFS task.
+-	 * It's worth migrating the task if the src_cpu's capacity is reduced
+-	 * because of other sched_class or IRQs if more capacity stays
+-	 * available on dst_cpu.
+-	 */
+-	if ((env->idle != CPU_NOT_IDLE) &&
+-	    (env->src_rq->cfs.h_nr_running == 1)) {
+-		if ((check_cpu_capacity(env->src_rq, sd)) &&
+-		    (capacity_of(env->src_cpu)*sd->imbalance_pct < capacity_of(env->dst_cpu)*100))
+-			return 1;
+-	}
+-
+ 	if (env->migration_type == migrate_misfit)
+ 		return 1;
+ 
+@@ -10517,19 +10483,6 @@
+ 
+ 	rcu_read_lock();
+ 
+-	sd = rcu_dereference(rq->sd);
+-	if (sd) {
+-		/*
+-		 * If there's a CFS task and the current CPU has reduced
+-		 * capacity; kick the ILB to see if there's a better CPU to run
+-		 * on.
+-		 */
+-		if (rq->cfs.h_nr_running >= 1 && check_cpu_capacity(rq, sd)) {
+-			flags = NOHZ_STATS_KICK | NOHZ_BALANCE_KICK;
+-			goto unlock;
+-		}
+-	}
+-
+ 	sd = rcu_dereference(per_cpu(sd_asym_packing, cpu));
+ 	if (sd) {
+ 		/*
+@@ -10764,11 +10717,7 @@
+ 	 */
+ 	smp_mb();
+ 
+-	/*
+-	 * Start with the next CPU after this_cpu so we will end with this_cpu and let a
+-	 * chance for other idle cpu to pull load.
+-	 */
+-	for_each_cpu_wrap(balance_cpu,  nohz.idle_cpus_mask, this_cpu+1) {
++	for_each_cpu(balance_cpu, nohz.idle_cpus_mask) {
+ 		if (!idle_cpu(balance_cpu))
+ 			continue;
+ 
+@@ -11576,7 +11525,6 @@
+ 
+ #endif /* CONFIG_FAIR_GROUP_SCHED */
+ 
+-
+ static unsigned int get_rr_interval_fair(struct rq *rq, struct task_struct *task)
+ {
+ 	struct sched_entity *se = &task->se;
+Only in b/kernel/sched: fair.c.orig
+diff '--color=auto' -ru a/kernel/sched/pelt.c b/kernel/sched/pelt.c
+--- a/kernel/sched/pelt.c	2026-12-30 00:33:20.925727131 -0700
++++ b/kernel/sched/pelt.c	2026-12-30 00:34:06.081853600 -0700
+@@ -28,9 +28,9 @@
+ #include "sched.h"
+ #include "pelt.h"
+ 
+-int pelt_load_avg_period = PELT32_LOAD_AVG_PERIOD;
+-int pelt_load_avg_max = PELT32_LOAD_AVG_MAX;
+-const u32 *pelt_runnable_avg_yN_inv = pelt32_runnable_avg_yN_inv;
++int pelt_load_avg_period = PELT16_LOAD_AVG_PERIOD;
++int pelt_load_avg_max = PELT16_LOAD_AVG_MAX;
++const u32 *pelt_runnable_avg_yN_inv = pelt16_runnable_avg_yN_inv;
+ 
+ int get_pelt_halflife(void)
+ {
+@@ -50,6 +50,12 @@
+ 		pelt_runnable_avg_yN_inv = pelt8_runnable_avg_yN_inv;
+ 		pr_info("PELT half life is set to %dms\n", num);
+ 		break;
++	case PELT16_LOAD_AVG_PERIOD:
++		pelt_load_avg_period = PELT16_LOAD_AVG_PERIOD;
++		pelt_load_avg_max = PELT16_LOAD_AVG_MAX;
++		pelt_runnable_avg_yN_inv = pelt16_runnable_avg_yN_inv;
++		pr_info("PELT half life is set to %dms\n", num);
++		break;
+ 	case PELT32_LOAD_AVG_PERIOD:
+ 		pelt_load_avg_period = PELT32_LOAD_AVG_PERIOD;
+ 		pelt_load_avg_max = PELT32_LOAD_AVG_MAX;
+diff '--color=auto' -ru a/kernel/sched/sched-pelt.h b/kernel/sched/sched-pelt.h
+--- a/kernel/sched/sched-pelt.h	2026-12-30 00:33:49.699322831 -0700
++++ b/kernel/sched/sched-pelt.h	2026-12-30 00:34:06.081927370 -0700
+@@ -13,6 +13,15 @@
+ #define PELT32_LOAD_AVG_PERIOD 32
+ #define PELT32_LOAD_AVG_MAX 47742
+ 
++static const u32 pelt16_runnable_avg_yN_inv[] __maybe_unused = {
++	0xffffffff, 0xf5257d14, 0xeac0c6e6, 0xe0ccdeeb, 0xd744fcc9, 0xce248c14,
++	0xc5672a10, 0xbd08a39e, 0xb504f333, 0xad583ee9, 0xa5fed6a9, 0x9ef5325f,
++	0x9837f050, 0x91c3d373, 0x8b95c1e3, 0x85aac367,
++};
++
++#define PELT16_LOAD_AVG_PERIOD 16
++#define PELT16_LOAD_AVG_MAX 24130
++
+ static const u32 pelt8_runnable_avg_yN_inv[] __maybe_unused = {
+ 	0xffffffff, 0xeac0c6e6, 0xd744fcc9, 0xc5672a10,
+ 	0xb504f333, 0xa5fed6a9, 0x9837f050, 0x8b95c1e3,
